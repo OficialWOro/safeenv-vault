@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SafeEnv PRO // Zero-Knowledge Hardened Vault</title>
+    <style>
+        :root {
+            --bg-main: #050505;
+            --bg-card: #0a0a0a;
+            --bg-input: #101010;
+            --border: #1a1a1a;
+            --border-focus: #404040;
+            --text-main: #f5f5f5;
+            --text-muted: #707070;
+            --accent: #ffffff;
+            --accent-glow: rgba(255, 255, 255, 0.06);
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace; }
+        body { background-color: var(--bg-main); color: var(--text-main); padding: 2rem; display: flex; min-height: 100vh; }
+        .container { max-width: 1200px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; }
+        
+        header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 1.5rem; }
+        .logo { font-size: 1.1rem; font-weight: 700; letter-spacing: 0.05em; display: flex; align-items: center; gap: 0.75rem; }
+        .logo span { color: var(--text-muted); font-weight: 400; }
+        .badge { background: var(--accent-glow); color: var(--text-main); border: 1px solid var(--border); padding: 0.25rem 0.6rem; font-size: 0.7rem; border-radius: 4px; font-weight: 600; }
+
+        /* Security Metrics Panel */
+        .config-banner { background: var(--bg-card); border: 1px solid var(--border); padding: 1.5rem; border-radius: 8px; margin-bottom: 2rem; display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; align-items: center; }
+        .strength-meter { height: 4px; width: 100%; background: var(--border); margin-top: 0.5rem; border-radius: 2px; overflow: hidden; }
+        .strength-bar { height: 100%; width: 0%; transition: all 0.3s; background: var(--danger); }
+        
+        .input-group { display: flex; flex-direction: column; gap: 0.5rem; width: 100%; }
+        .input-row { display: flex; gap: 0.5rem; }
+        input { background: var(--bg-input); border: 1px solid var(--border); color: var(--text-main); padding: 0.6rem 1rem; border-radius: 6px; font-size: 0.85rem; font-family: inherit; transition: all 0.2s; width: 100%; }
+        input:focus { outline: none; border-color: var(--border-focus); }
+        
+        button { background: var(--accent); color: var(--bg-main); border: 1px solid transparent; padding: 0.6rem 1.2rem; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 0.85rem; transition: all 0.2s; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; }
+        button:hover { background: #e5e5e5; }
+        button:disabled { opacity: 0.15; cursor: not-allowed; }
+        button.secondary { background: transparent; color: var(--text-main); border: 1px solid var(--border); }
+        button.secondary:hover { background: var(--bg-input); border-color: var(--border-focus); }
+        button.danger-btn { background: transparent; color: var(--text-muted); border: 1px solid transparent; }
+        button.danger-btn:hover { color: var(--danger); background: rgba(239, 68, 68, 0.08); }
+
+        .workspace { display: grid; grid-template-columns: 260px 1fr; gap: 2rem; flex-grow: 1; }
+        .sidebar { display: flex; flex-direction: column; gap: 0.5rem; }
+        .project-btn { background: transparent; color: var(--text-muted); text-align: left; padding: 0.7rem 1rem; border-radius: 6px; border: 1px solid transparent; width: 100%; font-weight: 500; cursor: pointer; transition: all 0.15s; display: flex; justify-content: space-between; align-items: center; }
+        .project-btn:hover { background: var(--bg-card); color: var(--text-main); }
+        .project-btn.active { background: var(--bg-card); color: var(--text-main); border-color: var(--border); border-left: 2px solid var(--text-main); }
+
+        .main-panel { background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 2rem; display: flex; flex-direction: column; position: relative; min-height: 450px; }
+        .panel-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 2rem; }
+        
+        .env-switcher { display: flex; gap: 0.25rem; background: var(--bg-main); padding: 0.25rem; border-radius: 6px; border: 1px solid var(--border); }
+        .env-tab { background: transparent; color: var(--text-muted); padding: 0.4rem 1rem; font-size: 0.8rem; border-radius: 4px; border: none; font-weight: 500; cursor: pointer; }
+        .env-tab.active { background: var(--bg-input); color: var(--text-main); border: 1px solid var(--border); }
+
+        .secrets-list { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 2rem; }
+        .secret-row { display: grid; grid-template-columns: 1fr 1fr 45px 45px 45px; gap: 0.5rem; align-items: center; }
+        
+        .utilities { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border); padding-top: 1.5rem; margin-top: auto; }
+        .toast { position: fixed; bottom: 2rem; right: 2rem; background: var(--bg-card); border: 1px solid var(--border); padding: 0.75rem 1.2rem; border-radius: 6px; font-size: 0.8rem; display: none; z-index: 100; transition: all 0.2s; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <div class="logo">🎛️ SafeEnv PRO <span>// Enterprise Sandbox</span> <div class="badge" id="lock-state-badge">ENGINE HARDENED</div></div>
+        <div id="session-timer" style="font-size: 0.8rem; color: var(--text-muted); font-weight: 500;"></div>
+    </header>
+
+    <!-- Hardened Passphrase Input Matrix -->
+    <section class="config-banner">
+        <div>
+            <h3 id="engine-status-title">1. Derivation Engine</h3>
+            <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.25rem;">Requires entropy-validated credentials. Key blocks are held temporary inside RAM.</p>
+            <div class="strength-meter"><div id="strength-bar" class="strength-bar"></div></div>
+            <span id="strength-label" style="font-size: 0.7rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">Strength: Empty</span>
+        </div>
+        <div class="input-group">
+            <div class="input-row">
+                <input type="password" id="master-password" oninput="evaluateKeyComplexity()" placeholder="Provide master key phrase...">
+                <button id="btn-lock-pass" onclick="handleKeySubmission()">Unlock Sandbox</button>
+            </div>
+        </div>
+    </section>
+
+    <main class="workspace">
+        <div class="sidebar">
+            <h3 style="font-size: 0.75rem; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.5rem; padding-left: 0.5rem;">Environments</h3>
+            <div id="project-list"></div>
+            <button class="secondary" id="btn-add-project" onclick="createNewProject()" disabled>+ New Matrix Track</button>
+        </div>
+
+        <div class="main-panel">
+            <div class="panel-header">
+                <div>
+                    <h2 id="current-project-title" style="font-size: 1.2rem;">Inactive Sandbox</h2>
+                    <span style="font-size: 0.75rem; color:var(--text-muted);" id="crypto-state-label">Cryptographic pipeline uninitialized. Submit keys.</span>
+                </div>
+                <div class="env-switcher">
+                    <button class="env-tab active" onclick="switchEnv('dev')">Development</button>
+                    <button class="env-tab" onclick="switchEnv('staging')">Staging</button>
+                    <button class="env-tab" onclick="switchEnv('prod')">Production</button>
+                </div>
+            </div>
+
+            <div class="secrets-list" id="secrets-container">
+                <div style="text-align:center; padding: 4rem 0; color: var(--text-muted); font-size: 0.8rem;">🔒 System locked. Cryptographic matrix memory space has been cleared.</div>
+            </div>
+
+            <div class="utilities">
+                <button class="secondary" id="btn-add-row" onclick="addNewSecretRow()" disabled>+ Append Parameter</button>
+                <button id="btn-save" onclick="saveAndEncryptToStorage()" disabled>Commit Cryptographic Save</button>
+            </div>
+        </div>
+    </main>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+    // --- AIR-GAPPED ARCHITECTURE CONFIGURATION ---
+    let state = {
+        decryptedProjects: {}, 
+        activeProject: "",
+        activeEnv: "dev",
+        cryptoKey: null,
+        sessionTimeoutId: null,
+        countdownIntervalId: null,
+        secondsRemaining: 0
+    };
+
+    const CONFIG = {
+        SALT: "safeenv-hardened-commercial-salt-v4",
+        PBKDF2_ITERATIONS: 150000, // Increased work factor to kill hardware brute-forcing
+        SESSION_TIMEOUT_SEC: 300,  // Auto-wipe everything after 5 minutes of idling
+        CLIPBOARD_PURGE_MS: 15000  // Clear operating system copy logs after 15 seconds
+    };
+
+    window.addEventListener('DOMContentLoaded', () => {
+        renderProjectSidebar();
+        setupActivityListeners();
+    });
+
+    // --- AUTOMATIC ENTROPY CHECKER (PREVENTS LIABILITY/WEAK PASSWORDS) ---
+    function evaluateKeyComplexity() {
+        const pass = document.getElementById('master-password').value;
+        const bar = document.getElementById('strength-bar');
+        const label = document.getElementById('strength-label');
+        
+        if (!pass) {
+            bar.style.width = "0%";
+            label.innerText = "Strength: Empty";
+            return 0;
+        }
+
+        let score = 0;
+        if (pass.length >= 8) score++;
+        if (pass.length >= 14) score++;
+        if (/[A-Z]/.test(pass)) score++;
+        if (/[0-9]/.test(pass)) score++;
+        if (/[^A-Za-z0-9]/.test(pass)) score++;
+
+        // UI Feedback assignment loops
+        if (score <= 2) {
+            bar.style.width = "25%";
+            bar.style.backgroundColor = "var(--danger)";
+            label.innerText = "CRITICAL LIMIT: Password strength too weak for storage deployment.";
+            label.style.color = "var(--danger)";
+        } else if (score <= 4) {
+            bar.style.width = "60%";
+            bar.style.backgroundColor = "var(--warning)";
+            label.innerText = "Moderate Strength: Acceptable, but longer complex sentences preferred.";
+            label.style.color = "var(--warning)";
+        } else {
+            bar.style.width = "100%";
+            bar.style.backgroundColor = "var(--success)";
+            label.innerText = "PRODUCTION LEVEL: Cryptographic complexity requirements matched.";
+            label.style.color = "var(--success)";
+        }
+        return score;
+    }
+
+    // --- SECURITY RUNTIME ENGINE PIPELINES ---
+    async function handleKeySubmission() {
+        const pass = document.getElementById('master-password').value;
+        const complexityScore = evaluateKeyComplexity();
+
+        if (complexityScore <= 2) {
+            return alert("Access Denied: Passphrase does not meet safety limits. It can be easily brute-forced. Use at least 12+ mixed characters.");
+        }
+
+        try {
+            const encoder = new TextEncoder();
+            const baseKey = await crypto.subtle.importKey("raw", encoder.encode(pass), { name: "PBKDF2" }, false, ["deriveKey"]);
+            const salt = encoder.encode(CONFIG.SALT);
+            
+            state.cryptoKey = await crypto.subtle.deriveKey(
+                { name: "PBKDF2", salt: salt, iterations: CONFIG.PBKDF2_ITERATIONS, hash: "SHA-256" },
+                baseKey, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]
+            );
+
+            const keys = Object.keys(localStorage);
+            state.decryptedProjects = {};
+
+            for (let key of keys) {
+                if (key.startsWith("safeenv_proj_")) {
+                    const pName = key.replace("safeenv_proj_", "");
+                    const success = await attemptDecryptionOfProject(pName, localStorage.getItem(key));
+                    if (!success) throw new Error("Tag integrity verification failure.");
+                }
+            }
+
+            // Lock verification passed cleanly
+            document.getElementById('crypto-state-label').innerText = "✓ AES-GCM isolated encryption link armed.";
+            document.getElementById('engine-status-title').innerText = "Sandbox Active & Authenticated";
+            document.getElementById('lock-state-badge').innerText = "LIVE DECRYPTED";
+            document.getElementById('lock-state-badge').style.borderColor = "var(--success)";
+            
+            document.getElementById('btn-add-project').disabled = false;
+            document.getElementById('btn-add-row').disabled = false;
+            document.getElementById('btn-save').disabled = false;
+            
+            resetSessionTimeoutTrackers();
+            renderProjectSidebar();
+            if (state.activeProject) loadProjectEnvironment();
+            showToast("System decrypted. Security session timers initialized.");
+
+        } catch (err) {
+            wipeMemoryAndLockUI();
+            alert("Cryptographic Violation: Decryption rejected. Invalid passkey tag signature mismatch.");
+        }
+    }
+
+    async function attemptDecryptionOfProject(projectName, rawJSONString) {
+        try {
+            const rawPackage = JSON.parse(rawJSONString);
+            const iv = new Uint8Array(atob(rawPackage.iv).split("").map(c => c.charCodeAt(0)));
+            const ciphertext = new Uint8Array(atob(rawPackage.ciphertext).split("").map(c => c.charCodeAt(0)));
+
+            const decryptedBuffer = await crypto.subtle.decrypt({ name: "AES-GCM", iv: iv }, state.cryptoKey, ciphertext);
+            const decoder = new TextDecoder();
+            state.decryptedProjects[projectName] = JSON.parse(decoder.decode(decryptedBuffer));
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function wipeMemoryAndLockUI() {
+        // Zero out the cryptographic keys inside volatile RAM arrays immediately
+        state.cryptoKey = null;
+        state.decryptedProjects = {};
+        clearInterval(state.countdownIntervalId);
+        clearTimeout(state.sessionTimeoutId);
+        
+        document.getElementById('crypto-state-label').innerText = "🔒 Hard lock execution armed. Workspace purged.";
+        document.getElementById('engine-status-title').innerText = "1. Derivation Engine";
+        document.getElementById('lock-state-badge').innerText = "ENGINE HARDENED";
+        document.getElementById('lock-state-badge').style.borderColor = "var(--border)";
+        document.getElementById('session-timer').innerText = "";
+        
+        document.getElementById('btn-add-project').disabled = true;
+        document.getElementById('btn-add-row').disabled = true;
+        document.getElementById('btn-save').disabled = true;
+        document.getElementById('master-password').value = "";
+        evaluateKeyComplexity();
+        
+        document.getElementById('secrets-container').innerHTML = 
+            `<div style="text-align:center; padding: 4rem 0; color: var(--text-muted); font-size: 0.8rem;">🔒 System locked. Cryptographic matrix memory space has been cleared.</div>`;
+        
+        renderProjectSidebar();
+    }
+
+    // --- FORWARD INTEGRITY LOGIC (IDLE TIMEOUT MANAGERS) ---
+    function resetSessionTimeoutTrackers() {
+        if (!state.cryptoKey) return;
+        
+        clearTimeout(state.sessionTimeoutId);
+        clearInterval(state.countdownIntervalId);
+        
+        state.secondsRemaining = CONFIG.SESSION_TIMEOUT_SEC;
+        
+        state.countdownIntervalId = setInterval(() => {
+            state.secondsRemaining--;
+            const mins = Math.floor(state.secondsRemaining / 60);
+            const secs = state.secondsRemaining % 60;
+            document.getElementById('session-timer').innerText = `⏳ Session Lock: ${mins}:${secs.toString().padStart(2, '0')}`;
+            
+            if (state.secondsRemaining <= 0) {
+                wipeMemoryAndLockUI();
+                showToast("Emergency: Session closed due to operational inactivity.");
+            }
+        }, 1000);
+
+        state.sessionTimeoutId = setTimeout(() => {
+            wipeMemoryAndLockUI();
+        }, CONFIG.SESSION_TIMEOUT_SEC * 1000);
+    }
+
+    function setupActivityListeners() {
+        ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll'].forEach(evt => {
+            window.addEventListener(evt, () => {
+                if (state.cryptoKey && state.secondsRemaining > 0) {
+                    resetSessionTimeoutTrackers();
+                }
+            });
+        });
+    }
+
+    // --- HARDENED CLIPBOARD PURGE HOOK ---
+    function secureCopyToClipboard(textToCopy) {
+        navigator.clipboard.writeText(textToCopy).then(() => {
+            showToast(`Value mapped to clipboard. Self-destruct sequences executing in ${CONFIG.CLIPBOARD_PURGE_MS / 1000}s.`);
+            
+            setTimeout(() => {
+                navigator.clipboard.readText().then(currentText => {
+                    if (currentText === textToCopy) {
+                        navigator.clipboard.writeText("");
+                        showToast("Security scrub: Sensitive clipboard payload overwritten.");
+                    }
+                }).catch(() => {
+                    // Fallback overwrite route if clipboard access tokens lose focus frame states
+                    navigator.clipboard.writeText("");
+                });
+            }, CONFIG.CLIPBOARD_PURGE_MS);
+        });
+    }
+
+    // --- DASHBOARD AND DATA INTERFACE CONTROL ---
+    function renderProjectSidebar() {
+        const container = document.getElementById('project-list');
+        container.innerHTML = '';
+
+        const manifestList = state.cryptoKey ? Object.keys(state.decryptedProjects) : Object.keys(localStorage)
+            .filter(k => k.startsWith("safeenv_proj_"))
+            .map(k => k.replace("safeenv_proj_", ""));
+
+        if (manifestList.length === 0) {
+            container.innerHTML = `<span style="font-size:0.8rem; color:var(--text-muted); padding-left:0.5rem;">No arrays built.</span>`;
+            return;
+        }
+
+        manifestList.forEach(pName => {
+            const btn = document.createElement('button');
+            btn.className = `project-btn ${pName === state.activeProject ? 'active' : ''}`;
+            
+            const titleSpan = document.createElement('span');
+            titleSpan.innerText = `⚙️ ${pName}`;
+            btn.appendChild(titleSpan);
+
+            const delBtn = document.createElement('span');
+            delBtn.innerHTML = "✕";
+            delBtn.style.padding = "2px 6px";
+            delBtn.style.fontSize = "0.75rem";
+            delBtn.style.color = "var(--text-muted)";
+            delBtn.onclick = (e) => {
+                e.stopPropagation();
+                if(confirm(`⚠️ Destroy full data track parameters for: ${pName}? This process is non-reversible.`)) {
+                    localStorage.removeItem(`safeenv_proj_${pName}`);
+                    delete state.decryptedProjects[pName];
+                    if (state.activeProject === pName) state.activeProject = "";
+                    renderProjectSidebar();
+                    loadProjectEnvironment();
+                }
+            };
+            btn.appendChild(delBtn);
+
+            btn.onclick = () => {
+                state.activeProject = pName;
+                renderProjectSidebar();
+                loadProjectEnvironment();
+            };
+            container.appendChild(btn);
+        });
+    }
+
+    function createNewProject() {
+        if (!state.cryptoKey) return;
+        const name = prompt("Assign distinct project track matrix key identifier:");
+        if (!name) return;
+        const normalized = name.replace(/[^a-zA-Z0-9-_]/g, '-').toUpperCase();
+        
+        if (state.decryptedProjects[normalized] || localStorage.getItem(`safeenv_proj_${normalized}`)) {
+            return alert("Matrix identifier collision mapping error.");
+        }
+
+        state.decryptedProjects[normalized] = { dev: [], staging: [], prod: [] };
+        state.activeProject = normalized;
+        renderProjectSidebar();
+        loadProjectEnvironment();
+    }
+
+    function switchEnv(env) {
+        state.activeEnv = env;
+        document.querySelectorAll('.env-tab').forEach(tab => {
+            tab.classList.toggle('active', tab.innerText.toLowerCase().includes(env));
+        });
+        loadProjectEnvironment();
+    }
+
+    function loadProjectEnvironment() {
+        const container = document.getElementById('secrets-container');
+        document.getElementById('current-project-title').innerText = state.activeProject || "Inactive Workspace Target";
+        container.innerHTML = '';
+
+        if (!state.activeProject) {
+            container.innerHTML = `<div style="text-align:center; padding: 4rem 0; color: var(--text-muted); font-size: 0.8rem;">Initialize environment configuration channels from the left manifest tracking map.</div>`;
+            return;
+        }
+
+        if (!state.cryptoKey) {
+            container.innerHTML = `<div style="text-align:center; padding: 4rem 0; color: var(--text-muted); font-size: 0.8rem;">🔒 System locked. Cryptographic matrix memory space has been cleared.</div>`;
+            return;
+        }
+
+        const projectData = state.decryptedProjects[state.activeProject];
+        const currentEnvData = projectData ? projectData[state.activeEnv] : [];
+
+        if (!currentEnvData || currentEnvData.length === 0) {
+            container.innerHTML = `<div id="empty-state" style="text-align:center; padding:3rem 0; color:var(--text-muted); font-size:0.8rem; border:1px dashed var(--border);">No variable models bound to current operational scope.</div>`;
+            return;
+        }
+
+        currentEnvData.forEach(item => { createSecretRowUI(item.key, item.val); });
+    }
+
+    function createSecretRowUI(k = '', v = '') {
+        const empty = document.getElementById('empty-state');
+        if (empty) empty.remove();
+
+        const container = document.getElementById('secrets-container');
+        const div = document.createElement('div');
+        div.className = 'secret-row';
+        div.innerHTML = `
+            <input type="text" class="env-key" placeholder="VARIABLE_KEY" value="${k}">
+            <input type="password" class="env-value" placeholder="Ciphertext data..." value="${v}">
+            <button class="secondary" title="Toggle Visibility" onclick="toggleValueVisibility(this)">👁️</button>
+            <button class="secondary" title="Secure Copy" onclick="executeRowSecureCopy(this)">📋</button>
+            <button class="danger-btn" title="Purge Record" onclick="this.parentElement.remove()">✕</button>
+        `;
+        container.appendChild(div);
+    }
+
+    function toggleValueVisibility(btn) {
+        const input = btn.parentElement.querySelector('.env-value');
+        input.type = input.type === 'password' ? 'text' : 'password';
+    }
+
+    function executeRowSecureCopy(btn) {
+        const val = btn.parentElement.querySelector('.env-value').value;
+        if(!val) return showToast("Empty values dropped from pipeline cache.");
+        secureCopyToClipboard(val);
+    }
+
+    function addNewSecretRow() { createSecretRowUI('', ''); }
+
+    // --- SECURE OUTPUT COMMITS ---
+    async function saveAndEncryptToStorage() {
+        if (!state.activeProject || !state.cryptoKey) return;
+
+        const container = document.getElementById('secrets-container');
+        const rows = container.querySelectorAll('.secret-row');
+        const updatedTrack = [];
+
+        rows.forEach(row => {
+            const k = row.querySelector('.env-key').value.trim();
+            const v = row.querySelector('.env-value').value.trim();
+            if (k) updatedTrack.push({ key: k, val: v });
+        });
+
+        state.decryptedProjects[state.activeProject][state.activeEnv] = updatedTrack;
+
+        try {
+            const encoder = new TextEncoder();
+            const payloadStr = JSON.stringify(state.decryptedProjects[state.activeProject]);
+            const iv = crypto.getRandomValues(new Uint8Array(12));
+            
+            const encBuffer = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, state.cryptoKey, encoder.encode(payloadStr));
+            const encArray = new Uint8Array(encBuffer);
+            
+            const cryptoPackage = {
+                iv: btoa(String.fromCharCode.apply(null, iv)),
+                ciphertext: btoa(String.fromCharCode.apply(null, encArray))
+            };
+
+            localStorage.setItem(`safeenv_proj_${state.activeProject}`, JSON.stringify(cryptoPackage));
+            showToast(`System updates committed cleanly to local storage configurations.`);
+        } catch(err) {
+            alert("Cryptographic Write Exception: Failed to process block arrays cleanly.");
+        }
+    }
+
+    function showToast(msg) {
+        const toast = document.getElementById('toast');
+        toast.innerText = msg;
+        toast.style.display = 'block';
+        setTimeout(() => { toast.style.display = 'none'; }, 4000);
+    }
+</script>
+</body>
+</html>
